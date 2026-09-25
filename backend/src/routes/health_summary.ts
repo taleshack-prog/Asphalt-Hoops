@@ -122,39 +122,28 @@ async function checkDados(): Promise<CheckResult> {
   try {
     const res = await pool.query(`
       SELECT
-        (SELECT COUNT(*) FROM users    WHERE created_at > NOW() - INTERVAL '72 hours') AS novos_usuarios,
-        (SELECT COUNT(*) FROM matches  WHERE created_at > NOW() - INTERVAL '72 hours') AS novas_partidas
+        (SELECT COUNT(*) FROM users   WHERE created_at > NOW() - INTERVAL '7 days')  AS u7,
+        (SELECT COUNT(*) FROM matches WHERE created_at > NOW() - INTERVAL '7 days')  AS m7,
+        (SELECT COUNT(*) FROM users   WHERE created_at > NOW() - INTERVAL '30 days') AS u30,
+        (SELECT COUNT(*) FROM matches WHERE created_at > NOW() - INTERVAL '30 days') AS m30
     `);
     const row = res.rows[0];
-    const users   = parseInt(row.novos_usuarios, 10);
-    const matches = parseInt(row.novas_partidas, 10);
+    const u7  = parseInt(row.u7,  10);
+    const m7  = parseInt(row.m7,  10);
+    const u30 = parseInt(row.u30, 10);
+    const m30 = parseInt(row.m30, 10);
 
-    // Sem nenhuma atividade em 7 dias → down
-    const res7 = await pool.query(`
-      SELECT
-        (SELECT COUNT(*) FROM users    WHERE created_at > NOW() - INTERVAL '7 days') AS u7,
-        (SELECT COUNT(*) FROM matches  WHERE created_at > NOW() - INTERVAL '7 days') AS m7
-    `);
-    const u7 = parseInt(res7.rows[0].u7, 10);
-    const m7 = parseInt(res7.rows[0].m7, 10);
+    const detail = `7 d: ${u7} usuários, ${m7} partidas | 30 d: ${u30} usuários, ${m30} partidas`;
 
+    // Volume baixo → degraded (nunca down — inatividade não impede o app de funcionar)
     if (u7 === 0 && m7 === 0) {
-      return { name: 'dados', status: 'down', detail: 'sem novos registros nos últimos 7 dias' };
+      return { name: 'dados', status: 'degraded', detail: `sem atividade nos últimos 7 dias — ${detail}` };
     }
-    if (users === 0 && matches === 0) {
-      return {
-        name: 'dados',
-        status: 'degraded',
-        detail: `sem novos registros nas últimas 72 h (últimos 7 dias: ${u7} usuários, ${m7} partidas)`,
-      };
-    }
-    return {
-      name: 'dados',
-      status: 'ok',
-      detail: `últimas 72 h: ${users} usuários, ${matches} partidas`,
-    };
+    return { name: 'dados', status: 'ok', detail };
   } catch (e: any) {
-    return { name: 'dados', status: 'down', detail: e?.message ?? 'erro ao consultar dados' };
+    // Erro de consulta pode indicar banco inacessível — já coberto por checkBanco,
+    // mas reportamos degraded para não duplicar "down"
+    return { name: 'dados', status: 'degraded', detail: e?.message ?? 'erro ao consultar dados' };
   }
 }
 
