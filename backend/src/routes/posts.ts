@@ -35,7 +35,10 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       'INSERT INTO posts (title, content, author) VALUES ($1, $2, $3) RETURNING *',
       [title, content, author || 'Asphalt Hoops']
     );
-    res.status(201).json(result.rows[0]);
+    const post = result.rows[0];
+    const { sendPushToAll } = await import('./push');
+    sendPushToAll({ title: '📰 Nova novidade!', body: post.title, url: '/app/blog' });
+    res.status(201).json(post);
   } catch (err) { console.error(err); res.status(500).json({ error: 'Erro interno' }); }
 });
 

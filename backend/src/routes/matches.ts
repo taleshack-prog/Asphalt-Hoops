@@ -16,6 +16,12 @@ router.post('/', authMiddleware, async (req: AuthRequest, res: Response): Promis
     const match = result.rows[0];
     // Criador entra automaticamente
     await pool.query('INSERT INTO match_players (match_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [match.id, req.userId]);
+    // Push para todos os usuários sobre nova partida
+    const court = await pool.query('SELECT name FROM courts WHERE id=$1', [court_id]);
+    const courtName = court.rows[0]?.name ?? 'quadra';
+    const dt = new Date(scheduled_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+    const { sendPushToAll } = await import('./push');
+    sendPushToAll({ title: '🏀 Nova partida!', body: `${modality} em ${courtName} — ${dt}`, url: '/app/courts' }, req.userId);
     res.status(201).json(match);
   } catch(e) { console.error(e); res.status(500).json({ error: 'Erro interno' }); }
 });

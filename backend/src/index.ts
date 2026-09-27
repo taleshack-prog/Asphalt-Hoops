@@ -19,6 +19,8 @@ import passwordResetRoutes from './routes/password_reset';
 import geocodeRoutes from './routes/geocode';
 import healthFullRoutes from './routes/health_full';
 import { startMonitor } from './monitor';
+import pushRoutes from './routes/push';
+import { runPushMigration } from './db';
 import healthSummaryRoutes from './routes/health_summary';
 
 const app = express();
@@ -44,6 +46,7 @@ app.use('/api/feedback', feedbackRoutes);
 app.use('/api/auth', passwordResetRoutes);
 app.use('/api/geocode', geocodeRoutes);
 app.use('/api/health', healthFullRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/health', healthSummaryRoutes);
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
