@@ -18,6 +18,7 @@ import feedbackRoutes from './routes/feedback';
 import passwordResetRoutes from './routes/password_reset';
 import geocodeRoutes from './routes/geocode';
 import healthFullRoutes from './routes/health_full';
+import { startMonitor } from './monitor';
 import healthSummaryRoutes from './routes/health_summary';
 
 const app = express();
