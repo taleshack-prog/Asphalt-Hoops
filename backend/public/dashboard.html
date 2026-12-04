@@ -4,6 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Asphalt Hoops — Admin</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Josefin+Sans:wght@400;600;800&family=Inter:wght@300;400;600&display=swap" rel="stylesheet"/>
 <style>
 :root {
@@ -63,6 +64,20 @@ input,textarea { background:var(--bg3); border:1px solid var(--border); color:va
 input:focus,textarea:focus { border-color:var(--orange); }
 .btn-primary { background:var(--orange); color:#fff; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:700; font-family:'Josefin Sans',sans-serif; font-size:14px; }
 .btn-danger { background:#2a0a0a; color:var(--red); border:1px solid var(--red); padding:6px 14px; border-radius:6px; cursor:pointer; font-size:12px; }
+/* mapa de calor */
+#heat-map { height:520px; background:#0c0c0c; }
+#heat-map .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.35); }
+.leaflet-container { font-family:'Inter',sans-serif; }
+.leaflet-popup-content-wrapper,.leaflet-popup-tip { background:var(--bg2); color:var(--text); border:1px solid #2a2a2a; }
+.leaflet-control-attribution { background:rgba(10,10,10,.75)!important; color:var(--text3)!important; }
+.leaflet-control-attribution a { color:var(--text2)!important; }
+.leaflet-bar a { background:var(--bg2)!important; color:var(--text)!important; border-color:#2a2a2a!important; }
+.seg { display:flex; gap:4px; }
+.seg button { background:var(--bg3); border:1px solid var(--border); color:var(--text2); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:12px; font-family:'Inter',sans-serif; }
+.seg button.on { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:600; }
+.heat-legend { display:flex; align-items:center; gap:10px; padding:10px 18px; border-top:1px solid var(--border); font-size:11px; color:var(--text3); flex-wrap:wrap; }
+.heat-legend .ramp { width:160px; height:8px; border-radius:4px; background:linear-gradient(90deg,#1e3a8a,#06b6d4,#84cc16,#facc15,#f97316,#ef4444); }
+.bar { height:6px; border-radius:3px; background:var(--orange); min-width:2px; }
 #alert-log { font-family:'Space Mono',monospace; font-size:12px; min-height:60px; }
 </style>
 </head>
@@ -133,6 +148,25 @@ input:focus,textarea:focus { border-color:var(--orange); }
 
 <!-- HEATMAP -->
 <div id="sec-heatmap" class="section">
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-icon">🏀</div><div class="kpi-val" id="hk-courts">—</div><div class="kpi-label">Quadras no mapa</div></div>
+    <div class="kpi" style="--accent:var(--red)"><div class="kpi-icon">🔥</div><div class="kpi-val" id="hk-hot">—</div><div class="kpi-label">Quadras com jogo</div></div>
+    <div class="kpi" style="--accent:var(--blue)"><div class="kpi-icon">📅</div><div class="kpi-val" id="hk-upcoming">—</div><div class="kpi-label">Jogos futuros</div></div>
+    <div class="kpi" style="--accent:var(--purple)"><div class="kpi-icon">👥</div><div class="kpi-val" id="hk-players">—</div><div class="kpi-label">Jogadores únicos</div></div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">🔥 Mapa de calor — Porto Alegre</div>
+      <div class="seg" id="heat-metric">
+        <button data-m="match_count" class="on">Jogos (total)</button>
+        <button data-m="upcoming_count">Próximos jogos</button>
+        <button data-m="player_count">Jogadores</button>
+      </div>
+    </div>
+    <div id="heat-map"></div>
+    <div class="heat-legend"><span>menos</span><span class="ramp"></span><span>mais</span><span style="margin-left:auto">● quadra sem atividade &nbsp; <span style="color:var(--orange)">●</span> quadra com atividade (tamanho = volume)</span></div>
+  </div>
+  <div class="card"><div class="card-header"><div class="card-title">🏆 Quadras mais quentes</div><div class="bdg" id="b-heatrank">—</div></div><table><thead><tr><th>#</th><th>Quadra</th><th>Jogos</th><th>Próximos</th><th>Jogadores</th><th style="width:30%"></th></tr></thead><tbody id="t-heatrank"></tbody></table></div>
   <div class="card"><div class="card-header"><div class="card-title">🏀 Quadras adicionadas por usuários</div><div class="bdg" id="b-ucourts">—</div></div><table><thead><tr><th>Quadra</th><th>Adicionada por</th></tr></thead><tbody id="t-ucourts"></tbody></table></div>
   <div class="card"><div class="card-header"><div class="card-title">📍 Atividade por bairro</div></div><table><thead><tr><th>#</th><th>Bairro</th><th>Jogos</th><th>Quadras</th></tr></thead><tbody id="t-heatmap"></tbody></table></div>
 </div>
@@ -181,6 +215,8 @@ input:focus,textarea:focus { border-color:var(--orange); }
 
 </div><!-- /content -->
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script>
 var API = 'https://asphalt-hoops-production.up.railway.app/api';
 var ADMIN = 'AH@admin2024!';
@@ -329,7 +365,81 @@ function loadViral() {
 }
 
 // HEATMAP
+var heatMap = null, heatLayer = null, heatMarkers = null, heatRows = [], heatMetric = 'match_count';
+
+function escHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+function ensureHeatMap() {
+  if (heatMap || typeof L === 'undefined') return;
+  heatMap = L.map('heat-map', { zoomControl: true }).setView([-30.0346, -51.2177], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(heatMap);
+  heatMarkers = L.layerGroup().addTo(heatMap);
+}
+
+function drawHeat() {
+  if (!heatMap) return;
+  var rows = heatRows.filter(function(r) { return isFinite(parseFloat(r.lat)) && isFinite(parseFloat(r.lng)); });
+  var max = rows.reduce(function(m, r) { return Math.max(m, +r[heatMetric] || 0); }, 0);
+  if (heatLayer) { heatMap.removeLayer(heatLayer); heatLayer = null; }
+  heatMarkers.clearLayers();
+
+  var pts = rows.filter(function(r) { return (+r[heatMetric] || 0) > 0; }).map(function(r) {
+    return [parseFloat(r.lat), parseFloat(r.lng), max ? (+r[heatMetric]) / max : 0];
+  });
+  if (pts.length && L.heatLayer) {
+    heatLayer = L.heatLayer(pts, {
+      radius: 42, blur: 22, maxZoom: 12, minOpacity: 0.3, max: 0.45,
+      gradient: { 0.15: '#1e3a8a', 0.3: '#06b6d4', 0.5: '#84cc16', 0.65: '#facc15', 0.8: '#f97316', 1.0: '#ef4444' }
+    }).addTo(heatMap);
+  }
+
+  var label = { match_count: 'jogos', upcoming_count: 'próximos jogos', player_count: 'jogadores' }[heatMetric];
+  rows.forEach(function(r) {
+    var v = +r[heatMetric] || 0;
+    L.circleMarker([parseFloat(r.lat), parseFloat(r.lng)], {
+      radius: v > 0 ? 5 + 9 * (max ? v / max : 0) : 4,
+      color: v > 0 ? '#F97316' : '#555', weight: 1.5,
+      fillColor: v > 0 ? '#F97316' : '#333', fillOpacity: v > 0 ? 0.55 : 0.6
+    }).bindPopup(
+      '<div style="font-weight:700;margin-bottom:2px">' + escHtml(r.name) + '</div>' +
+      '<div style="color:#888;font-size:11px;margin-bottom:8px">' + escHtml(r.address || '') + '</div>' +
+      '<div style="font-size:12px">🏀 ' + (+r.match_count) + ' jogos · 📅 ' + (+r.upcoming_count) + ' próximos · 👥 ' + (+r.player_count) + ' jogadores</div>'
+    ).bindTooltip(escHtml(r.name) + ' — ' + v + ' ' + label, { direction: 'top' }).addTo(heatMarkers);
+  });
+
+  var hot = rows.filter(function(r) { return (+r[heatMetric] || 0) > 0; });
+  if (hot.length) heatMap.fitBounds(L.latLngBounds(hot.map(function(r) { return [parseFloat(r.lat), parseFloat(r.lng)]; })).pad(0.25), { maxZoom: 14 });
+  else if (rows.length) heatMap.fitBounds(L.latLngBounds(rows.map(function(r) { return [parseFloat(r.lat), parseFloat(r.lng)]; })).pad(0.1));
+
+  var ranked = heatRows.slice().sort(function(a, b) { return (+b[heatMetric] || 0) - (+a[heatMetric] || 0); }).slice(0, 15);
+  txt('b-heatrank', 'por ' + label);
+  html('t-heatrank', ranked.length ? ranked.map(function(r, i) {
+    var v = +r[heatMetric] || 0;
+    return '<tr><td class="rank">' + (i + 1) + '</td><td>' + escHtml(r.name) + '</td><td>' + (+r.match_count) + '</td><td>' + (+r.upcoming_count) + '</td><td>' + (+r.player_count) + '</td>' +
+      '<td><div class="bar" style="width:' + (max ? Math.round(100 * v / max) : 0) + '%"></div></td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">Sem dados</td></tr>');
+}
+
+document.querySelectorAll('#heat-metric button').forEach(function(b) {
+  b.addEventListener('click', function() {
+    document.querySelectorAll('#heat-metric button').forEach(function(x) { x.classList.remove('on'); });
+    b.classList.add('on');
+    heatMetric = b.getAttribute('data-m');
+    drawHeat();
+  });
+});
+
 function loadHeatmap() {
+  ensureHeatMap();
+  if (heatMap) setTimeout(function() { heatMap.invalidateSize(); }, 50);
+  apiGet('/dashboard/courts/heatmap', function(d) {
+    heatRows = (d && d.rows) || [];
+    txt('hk-courts', heatRows.length);
+    txt('hk-hot', heatRows.filter(function(r) { return +r.match_count > 0; }).length);
+    txt('hk-upcoming', heatRows.reduce(function(s, r) { return s + (+r.upcoming_count || 0); }, 0));
+    txt('hk-players', (d && d.unique_players != null) ? d.unique_players : '—');
+    drawHeat();
+  });
   apiGet('/dashboard/courts/user-added', function(d) {
     txt('b-ucourts', (d.rows && d.rows.length || 0) + ' quadras');
     html('t-ucourts', d.rows && d.rows.length ? d.rows.map(function(r) {

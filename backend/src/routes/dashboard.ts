@@ -98,8 +98,15 @@ router.get('/courts/top', async (_req, res: Response): Promise<void> => {
 
 router.get('/courts/heatmap', async (_req, res: Response): Promise<void> => {
   try {
-    const r=await pool.query(`SELECT c.id,c.name,c.address,c.lat,c.lng,COUNT(m.id) as match_count FROM courts c LEFT JOIN matches m ON m.court_id=c.id GROUP BY c.id ORDER BY match_count DESC`);
-    res.json({rows:r.rows});
+    const r=await pool.query(`
+      SELECT c.id, c.name, c.address, c.lat, c.lng,
+        (SELECT COUNT(*) FROM matches m WHERE m.court_id=c.id)::int AS match_count,
+        (SELECT COUNT(*) FROM matches m WHERE m.court_id=c.id AND m.scheduled_at>=NOW())::int AS upcoming_count,
+        (SELECT COUNT(DISTINCT mp.user_id) FROM matches m JOIN match_players mp ON mp.match_id=m.id WHERE m.court_id=c.id)::int AS player_count
+      FROM courts c
+      ORDER BY match_count DESC, c.name`);
+    const u=await pool.query(`SELECT COUNT(DISTINCT user_id)::int AS n FROM match_players`);
+    res.json({rows:r.rows, unique_players:u.rows[0].n});
   } catch { res.status(500).json({error:'Erro interno'}); }
 });
 
